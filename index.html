@@ -1,0 +1,379 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Modern QR Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Include the HTML5-QRCode library -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* Custom styles for the scanner container */
+        #reader {
+            width: 100%;
+            border-radius: 1rem;
+            overflow: hidden;
+            background-color: #000;
+            position: relative;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        #reader video {
+            object-fit: cover;
+            border-radius: 1rem;
+        }
+        /* Hide some default UI elements from the library if they pop up */
+        #reader__dashboard_section_csr span {
+            color: white !important;
+        }
+        /* Toast notification animation */
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideUp 0.3s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 sm:p-6 md:p-8 text-gray-800">
+
+    <!-- Header -->
+    <header class="w-full max-w-md mb-6 text-center">
+        <div class="inline-flex items-center justify-center p-3 bg-blue-100 rounded-full mb-3 text-blue-600">
+            <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="5" height="5" rx="1"></rect>
+                <rect x="16" y="3" width="5" height="5" rx="1"></rect>
+                <rect x="3" y="16" width="5" height="5" rx="1"></rect>
+                <path d="M21 16h-3a2 2 0 0 0-2 2v3"></path>
+                <path d="M21 21v.01"></path>
+                <path d="M12 7v3a2 2 0 0 1-2 2H7"></path>
+                <path d="M3 12h.01"></path>
+                <path d="M12 3h.01"></path>
+                <path d="M12 16v.01"></path>
+                <path d="M16 12h1"></path>
+                <path d="M21 12v.01"></path>
+                <path d="M12 21v-1"></path>
+            </svg>
+        </div>
+        <h1 class="text-2xl font-bold text-gray-900">QR Code Scanner</h1>
+        <p class="text-sm text-gray-500 mt-1">Point your camera at a QR code to scan it instantly.</p>
+    </header>
+
+    <!-- Main Content -->
+    <main class="w-full max-w-md flex-1 flex flex-col items-center">
+        
+        <!-- Scanner View -->
+        <div id="scanner-container" class="w-full w-full relative mb-6 transition-all duration-300">
+            <div id="reader"></div>
+            
+            <!-- Overlay when scanner is stopped/loading -->
+            <div id="scanner-overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-gray-900 bg-opacity-80 rounded-2xl z-10 transition-opacity duration-300">
+                <button id="btn-start" class="px-6 py-3 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-medium rounded-xl shadow-lg transition-colors flex items-center space-x-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                    <span>Start Scanner</span>
+                </button>
+                <p id="camera-error" class="text-red-400 text-sm mt-4 px-4 text-center hidden"></p>
+            </div>
+        </div>
+
+        <!-- Scanning Controls -->
+        <div id="scanning-controls" class="w-full flex justify-between space-x-4 mb-6 hidden">
+            <button id="btn-stop" class="flex-1 py-2.5 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl shadow-sm transition-colors flex items-center justify-center space-x-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><rect x="9" y="9" width="6" height="6"></rect></svg>
+                <span>Stop</span>
+            </button>
+            <button id="btn-switch-camera" class="flex-1 py-2.5 px-4 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-xl shadow-sm transition-colors flex items-center justify-center space-x-2 hidden">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"></path><path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path><path d="M3 22v-6h6"></path><path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path></svg>
+                <span>Switch</span>
+            </button>
+        </div>
+
+        <!-- Result Card -->
+        <div id="result-card" class="w-full bg-white rounded-2xl shadow-lg border border-gray-100 p-5 hidden transform transition-all duration-300">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Scanned Result</h3>
+                <span class="flex h-2 w-2 relative">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                </span>
+            </div>
+            
+            <div class="bg-gray-50 rounded-xl p-4 mb-4 break-words text-gray-800 font-medium text-lg border border-gray-100 max-h-48 overflow-y-auto" id="scan-result-text">
+                <!-- Result goes here -->
+            </div>
+
+            <div class="flex space-x-3">
+                <button id="btn-copy" class="flex-1 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl font-medium transition-colors flex items-center justify-center space-x-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                    <span>Copy</span>
+                </button>
+                <a id="btn-open-link" target="_blank" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex items-center justify-center space-x-2 hidden">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                    <span>Open Link</span>
+                </a>
+                <button id="btn-scan-again" class="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl font-medium transition-colors flex items-center justify-center space-x-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+                    <span>Scan Again</span>
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 left-1/2 transform -translate-x-1/2 z-50 flex flex-col space-y-2 w-full max-w-xs pointer-events-none"></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // UI Elements
+            const btnStart = document.getElementById('btn-start');
+            const btnStop = document.getElementById('btn-stop');
+            const btnSwitchCamera = document.getElementById('btn-switch-camera');
+            const btnCopy = document.getElementById('btn-copy');
+            const btnOpenLink = document.getElementById('btn-open-link');
+            const btnScanAgain = document.getElementById('btn-scan-again');
+            
+            const overlay = document.getElementById('scanner-overlay');
+            const scanningControls = document.getElementById('scanning-controls');
+            const resultCard = document.getElementById('result-card');
+            const scanResultText = document.getElementById('scan-result-text');
+            const cameraError = document.getElementById('camera-error');
+            const scannerContainer = document.getElementById('scanner-container');
+
+            // State
+            let html5QrCode = null;
+            let isScanning = false;
+            let cameras = [];
+            let currentCameraIndex = 0;
+            let lastScannedText = "";
+
+            // Initialize scanner instance
+            html5QrCode = new Html5Qrcode("reader");
+
+            // Helper: Show Toast Notification
+            function showToast(message, type = 'success') {
+                const toast = document.createElement('div');
+                const bgColor = type === 'success' ? 'bg-gray-900' : 'bg-red-600';
+                toast.className = `${bgColor} text-white px-4 py-3 rounded-lg shadow-lg text-sm font-medium flex items-center space-x-2 toast-enter mx-auto w-max pointer-events-auto`;
+                
+                let icon = '';
+                if(type === 'success') {
+                    icon = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-green-400"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>`;
+                } else {
+                    icon = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>`;
+                }
+
+                toast.innerHTML = `${icon}<span>${message}</span>`;
+                
+                const container = document.getElementById('toast-container');
+                container.appendChild(toast);
+
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'translateY(10px)';
+                    toast.style.transition = 'all 0.3s ease-out';
+                    setTimeout(() => {
+                        if(container.contains(toast)) container.removeChild(toast);
+                    }, 300);
+                }, 3000);
+            }
+
+            // Helper: Check if string is a URL
+            function isValidHttpUrl(string) {
+                let url;
+                try {
+                    url = new URL(string);
+                } catch (_) {
+                    return false;  
+                }
+                return url.protocol === "http:" || url.protocol === "https:";
+            }
+
+            // Stop Scanning
+            async function stopScanning() {
+                if (isScanning && html5QrCode) {
+                    try {
+                        await html5QrCode.stop();
+                        isScanning = false;
+                        overlay.style.opacity = '1';
+                        overlay.style.pointerEvents = 'auto';
+                        scanningControls.classList.add('hidden');
+                        scannerContainer.style.display = 'block'; // ensure scanner area is visible
+                    } catch (err) {
+                        console.error("Failed to stop scanner.", err);
+                    }
+                }
+            }
+
+            // Handle successful scan
+            function onScanSuccess(decodedText, decodedResult) {
+                if(decodedText !== lastScannedText) {
+                    // Play a soft beep sound (optional, built using Web Audio API for no external dependencies)
+                    try {
+                        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                        const oscillator = audioCtx.createOscillator();
+                        const gainNode = audioCtx.createGain();
+                        oscillator.connect(gainNode);
+                        gainNode.connect(audioCtx.destination);
+                        oscillator.type = 'sine';
+                        oscillator.frequency.setValueAtTime(800, audioCtx.currentTime); // 800Hz
+                        gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime); // Volume
+                        oscillator.start();
+                        oscillator.stop(audioCtx.currentTime + 0.1); // 100ms beep
+                    } catch(e) { console.log("Audio not supported"); }
+
+                    lastScannedText = decodedText;
+                    
+                    // Stop the scanner automatically on success to focus on the result
+                    stopScanning().then(() => {
+                        // Hide scanner, show result
+                        scannerContainer.style.display = 'none';
+                        resultCard.classList.remove('hidden');
+                        scanResultText.textContent = decodedText;
+
+                        // Check if it's a URL to show the Open Link button
+                        if (isValidHttpUrl(decodedText)) {
+                            btnOpenLink.href = decodedText;
+                            btnOpenLink.classList.remove('hidden');
+                        } else {
+                            btnOpenLink.classList.add('hidden');
+                            btnOpenLink.href = "#";
+                        }
+                    });
+                }
+            }
+
+            // Start Scanning
+            async function startScanning(cameraId = null) {
+                cameraError.classList.add('hidden');
+                
+                try {
+                    const config = {
+                        fps: 10,
+                        qrbox: { width: 250, height: 250 },
+                        aspectRatio: 1.0,
+                    };
+
+                    let cameraConfig = cameraId ? { deviceId: { exact: cameraId } } : { facingMode: "environment" };
+
+                    await html5QrCode.start(
+                        cameraConfig,
+                        config,
+                        onScanSuccess,
+                        (errorMessage) => {
+                            // parse errors are normal (when no QR is in frame), ignore them
+                        }
+                    );
+
+                    isScanning = true;
+                    overlay.style.opacity = '0';
+                    overlay.style.pointerEvents = 'none';
+                    scanningControls.classList.remove('hidden');
+                    lastScannedText = ""; // reset last scanned text on new session
+                    resultCard.classList.add('hidden');
+                    scannerContainer.style.display = 'block';
+
+                    // Check cameras if we haven't already to enable switch button
+                    if (cameras.length === 0) {
+                        try {
+                            cameras = await Html5Qrcode.getCameras();
+                            if (cameras && cameras.length > 1) {
+                                btnSwitchCamera.classList.remove('hidden');
+                            }
+                        } catch(e) {
+                            console.warn("Could not fetch camera list for switching");
+                        }
+                    } else if (cameras.length > 1) {
+                        btnSwitchCamera.classList.remove('hidden');
+                    }
+
+                } catch (err) {
+                    console.error("Error starting scanner", err);
+                    cameraError.textContent = "Camera access denied or unavailable. Please check permissions.";
+                    cameraError.classList.remove('hidden');
+                    showToast("Failed to access camera", "error");
+                }
+            }
+
+            // Event Listeners
+            btnStart.addEventListener('click', () => {
+                if (cameras.length > 0) {
+                    startScanning(cameras[currentCameraIndex].id);
+                } else {
+                    startScanning(); // Defaults to environment camera
+                }
+            });
+
+            btnStop.addEventListener('click', stopScanning);
+
+            btnSwitchCamera.addEventListener('click', async () => {
+                if (cameras.length > 1) {
+                    currentCameraIndex = (currentCameraIndex + 1) % cameras.length;
+                    await stopScanning();
+                    setTimeout(() => {
+                        startScanning(cameras[currentCameraIndex].id);
+                    }, 300); // small delay to let hardware reset
+                }
+            });
+
+            btnScanAgain.addEventListener('click', () => {
+                resultCard.classList.add('hidden');
+                scannerContainer.style.display = 'block';
+                if (cameras.length > 0) {
+                    startScanning(cameras[currentCameraIndex].id);
+                } else {
+                    startScanning();
+                }
+            });
+
+            btnCopy.addEventListener('click', () => {
+                const text = scanResultText.textContent;
+                
+                // Try modern clipboard API first
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(text).then(() => {
+                        showToast("Copied to clipboard!");
+                    }).catch(err => {
+                        fallbackCopyTextToClipboard(text);
+                    });
+                } else {
+                    fallbackCopyTextToClipboard(text);
+                }
+            });
+
+            // Fallback for iframe/unsecured contexts
+            function fallbackCopyTextToClipboard(text) {
+                const textArea = document.createElement("textarea");
+                textArea.value = text;
+                textArea.style.top = "0";
+                textArea.style.left = "0";
+                textArea.style.position = "fixed";
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+
+                try {
+                    const successful = document.execCommand('copy');
+                    if(successful) {
+                        showToast("Copied to clipboard!");
+                    } else {
+                        showToast("Failed to copy", "error");
+                    }
+                } catch (err) {
+                    showToast("Failed to copy", "error");
+                }
+
+                document.body.removeChild(textArea);
+            }
+        });
+    </script>
+</body>
+</html>
+
+```
